@@ -41,10 +41,13 @@ internal class Program
                 var config = sp.GetRequiredService<Config>();
                 return new TelegramBotClient(config.Token);
             })
-            .AddDbContext<ChannelContext>(static (sp, o) =>
+            .AddMemoryCache(static o => o.SizeLimit = 1024)
+            .AddDbContextPool<ChannelContext>(static (sp, o) =>
             {
                 var channel = sp.GetRequiredService<Channel>();
-                o.UseSqlite($"Data Source={channel.DbPath};");
+                // The bot never writes to the database (TgChannelRecognize does): open it read-only
+                // so a bug cannot modify it. Reading a WAL database written by Recognize works too.
+                o.UseSqlite($"Data Source={channel.DbPath};Mode=ReadOnly;Default Timeout=30");
             })
             .AddScoped<SearchService>()
             .AddHostedService<AppService>();
@@ -103,7 +106,12 @@ internal class Program
             .MinimumLevel.Debug()
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Warning)
             .WriteTo.Console(LogEventLevel.Information)
-            .WriteTo.File(logFile, rollingInterval: RollingInterval.Day)
+            .WriteTo.File(logFile,
+                restrictedToMinimumLevel: LogEventLevel.Information,
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 14,
+                fileSizeLimitBytes: 50_000_000,
+                rollOnFileSizeLimit: true)
             .CreateLogger();
 
         Log.Logger = logger;
