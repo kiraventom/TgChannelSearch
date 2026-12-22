@@ -3,7 +3,7 @@ services:
     build: 
       context: ..
       dockerfile: TgChannelSearch/Dockerfile
-    command: $RECOGNIZE_DB $CHANNEL_TAG
+    command: $RECOGNIZE_DB
     restart: unless-stopped 
     volumes:
       - $CONFIG_DIR:/app/config

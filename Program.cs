@@ -71,10 +71,8 @@ internal class Program
 
         if (args.Length < 1 || string.IsNullOrWhiteSpace(args[0]))
         {
-            Console.WriteLine("Usage: TgChannelSearch /path/to/db @OptionalChannelTag>");
-            Console.WriteLine("Examples:");
-            Console.WriteLine("\tTgChannelSearch ~/.local/share/TgChannelRecognize/123456789.db");
-            Console.WriteLine("\tTgChannelSearch ~/987654321.db @test_channel");
+            Console.WriteLine("Usage: TgChannelSearch /path/to/db");
+            Console.WriteLine("Example: TgChannelSearch ~/.local/share/TgChannelRecognize/123456789.db");
             return false;
         }
 
@@ -90,17 +88,6 @@ internal class Program
         {
             Console.Error.WriteLine("Failed to figure out channel id, closing");
             return false;
-        }
-
-        if (args.Length == 2)
-        {
-            if (string.IsNullOrWhiteSpace(args[1]) || !args[1].StartsWith('@'))
-            {
-                Console.WriteLine("Usage: TgChannelSearch /path/to/db @ChannelTag>");
-                Console.WriteLine("Example: TgChannelSearch ~/987654321.db @test_channel");
-            }
-
-            channel.ChannelTag = args[1].Trim();
         }
 
         return true;

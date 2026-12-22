@@ -1,11 +1,10 @@
 ﻿using Microsoft.EntityFrameworkCore;
-using Serilog;
 using TgChannelLib;
 using TgChannelLib.Model;
 
 namespace TgChannelSearch;
 
-public class SearchService(ILogger logger, IChannelInfo channelInfo, ChannelContext context)
+public class SearchService(IChannelInfo channelInfo, ChannelContext context)
 {
     public const int MinPromptLength = 3;
 

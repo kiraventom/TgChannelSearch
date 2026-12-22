@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
@@ -23,11 +24,29 @@ public class AppService(ILogger logger, TelegramBotClient client, Channel channe
         };
 
         client.StartReceiving(OnUpdate, OnError, receiverOptions, ct);
+        await RefreshChannelTag();
         logger.Information("Initialized, ready to search");
+    }
+
+    private async Task RefreshChannelTag()
+    {
+        using var scope = spf.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ChannelContext>();
+
+        var metadata = await context.ChannelMetadata.FirstOrDefaultAsync();
+        var channelTag = string.IsNullOrEmpty(metadata?.Username) ? null : $"@{metadata.Username}";
+
+        if (channelTag == channel.ChannelTag)
+            return;
+
+        logger.Information("Channel tag is {tag}", channelTag ?? "not set");
+        channel.ChannelTag = channelTag;
     }
 
     private async Task OnUpdate(ITelegramBotClient client, Update update, CancellationToken ct)
     {
+        await RefreshChannelTag();
+
         if (update.Message is { Text: not null } message)
             await HandleMessage(message, ct);
         else if (update.CallbackQuery is { Message: not null } callbackQuery)
