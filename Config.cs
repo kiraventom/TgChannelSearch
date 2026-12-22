@@ -17,8 +17,15 @@ public class Config(string token)
 
         if (!File.Exists(configPath))
         {
-            using var @default = File.Create(configPath);
-            JsonSerializer.Serialize(@default, Default, new JsonSerializerOptions() { WriteIndented = true });
+            using (var @default = File.Create(configPath))
+            {
+                JsonSerializer.Serialize(@default, Default, new JsonSerializerOptions() { WriteIndented = true });
+            }
+
+            // The file will hold the bot token: keep it readable by the owner only.
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(configPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
             Log.Logger.Warning("No config file found. Created default config at {path}", configPath);
             config = Default;
             return true;
