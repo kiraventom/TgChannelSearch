@@ -18,9 +18,8 @@ public class AppService(ILogger logger, TelegramBotClient client, Channel channe
 {
     // callback_data is "{queryId}:{page}" (always far below Telegram's 64-byte limit); the prompt
     // itself is kept in IMemoryCache under queryId, so it does not travel in every callback.
-    private const char CALLBACK_QUERY_SEPARATOR = ':';
+    private readonly PromptCache _prompts = new(cache);
 
-    private static readonly TimeSpan PROMPT_CACHE_EXPIRATION = TimeSpan.FromHours(1);
     private static readonly TimeSpan CHANNEL_TAG_REFRESH_INTERVAL = TimeSpan.FromMinutes(5);
 
     private DateTime _lastTagRefreshUtc = DateTime.MinValue;
@@ -88,29 +87,14 @@ public class AppService(ILogger logger, TelegramBotClient client, Channel channe
 
     private async Task HandleCallbackQuery(CallbackQuery query, CancellationToken ct)
     {
-        var data = query.Data;
-
-        if (data is null || string.IsNullOrWhiteSpace(data))
+        if (!CallbackData.TryParse(query.Data, out var queryId, out var pageIndex))
         {
-            logger.Warning("Chat {chat}: received invalid query \"{data}\"", query.Message.Chat.Id, data);
+            logger.Warning("Chat {chat}: received invalid query \"{data}\"", query.Message.Chat.Id, query.Data);
             await client.AnswerCallbackQuery(query.Id, "Ошибка, отправьте новый запрос");
             return;
         }
 
-        var dataSplit = data.Split(CALLBACK_QUERY_SEPARATOR);
-        if (dataSplit.Length != 2
-            || string.IsNullOrWhiteSpace(dataSplit[0])
-            || !int.TryParse(dataSplit[1], out var pageIndex)
-            || pageIndex < 0)
-        {
-            logger.Warning("Chat {chat}: received invalid query \"{data}\"", query.Message.Chat.Id, data);
-            await client.AnswerCallbackQuery(query.Id, "Ошибка, отправьте новый запрос");
-            return;
-        }
-
-        var queryId = dataSplit[0];
-
-        if (!cache.TryGetValue(queryId, out string prompt) || string.IsNullOrWhiteSpace(prompt))
+        if (!_prompts.TryGet(queryId, out var prompt))
         {
             logger.Information("Chat {chat}: query {id} expired", query.Message.Chat.Id, queryId);
             await client.AnswerCallbackQuery(query.Id, "Запрос устарел, отправьте новый запрос");
@@ -160,15 +144,15 @@ public class AppService(ILogger logger, TelegramBotClient client, Channel channe
 
         // A new message starts a new query and gets its own cache id; a button press reuses the id
         // of the query it was built for (and the prompt resolved from the cache).
-        queryId ??= StorePrompt(prompt);
+        queryId ??= _prompts.Store(prompt);
 
         var buttons = new List<InlineKeyboardButton>();
 
         if (postIndex > 0)
-            buttons.Add(new InlineKeyboardButton($"\u2b05\ufe0f {postNumber - 1}", $"{queryId}{CALLBACK_QUERY_SEPARATOR}{postIndex - 1}"));
+            buttons.Add(new InlineKeyboardButton($"\u2b05\ufe0f {postNumber - 1}", CallbackData.Format(queryId, postIndex - 1)));
 
         if (postIndex < postsCount - 1)
-            buttons.Add(new InlineKeyboardButton($"{postNumber + 1} \u27a1\ufe0f", $"{queryId}{CALLBACK_QUERY_SEPARATOR}{postIndex + 1}"));
+            buttons.Add(new InlineKeyboardButton($"{postNumber + 1} \u27a1\ufe0f", CallbackData.Format(queryId, postIndex + 1)));
 
         var keyboard = new InlineKeyboardMarkup(buttons);
 
@@ -188,17 +172,6 @@ public class AppService(ILogger logger, TelegramBotClient client, Channel channe
                 logger.Debug("Chat {chat}: message is not modified, nothing to edit", chatId);
             }
         }
-    }
-
-    private string StorePrompt(string prompt)
-    {
-        var queryId = Guid.NewGuid().ToString("N");
-        cache.Set(queryId, prompt, new MemoryCacheEntryOptions()
-        {
-            AbsoluteExpirationRelativeToNow = PROMPT_CACHE_EXPIRATION,
-            Size = 1,
-        });
-        return queryId;
     }
 
     private async Task StartCommand(Message message, CancellationToken ct)
